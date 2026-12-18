@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ask your PDF</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:wght@700&family=Nunito+Sans:wght@400;700&display=swap">
+<style>
+:root{color-scheme:dark;--a:#4fe3d1;--v:#8b7cff;--ink:#eef2ff;--sub:#a9b4d6;--card:#141b3acc;--line:#4fe3d133}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;min-height:100vh;display:flex;color:var(--ink);font:15px/1.6 "Nunito Sans",sans-serif;background:linear-gradient(#0a0f26aa,#0a0f26ee),url("bg.jpg") center/cover fixed,radial-gradient(circle at 80% 15%,#3b2f8f,transparent 45%),radial-gradient(circle at 30% 90%,#0d5560,transparent 45%),#0a0f26}
+h1,h2,.logo{font-family:Fraunces,serif;line-height:1.1}
+h1{font-size:clamp(2.4rem,6vw,4.6rem);margin:1.5rem 0 .5rem}em{color:var(--a)}
+button{font:inherit;cursor:pointer;color:inherit;background:none;border:1px solid var(--line);border-radius:12px;padding:.55rem 1rem}
+aside{width:230px;flex:none;padding:1.5rem 1rem;background:#080c20d9;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:.5rem}
+.logo{font-size:2rem;text-align:center;margin-bottom:1rem}
+aside button{text-align:left;border-color:transparent}aside button.on{background:linear-gradient(90deg,#4fe3d133,#8b7cff33);border-color:var(--line)}
+.me{margin-top:auto;border-top:1px solid var(--line);padding-top:1rem}
+main{flex:1;min-width:0;max-width:66rem;padding:1.5rem clamp(1rem,4vw,3rem)}
+.lead{border-left:3px solid var(--a);padding-left:1rem;color:var(--sub);max-width:28rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:1.1rem;margin-top:1rem;box-shadow:0 12px 40px #0006}
+.row{display:flex;gap:.6rem;align-items:center;background:var(--card);border:1px solid var(--a);border-radius:99px;padding:.6rem;margin-top:1.5rem;box-shadow:0 0 30px #4fe3d144}
+#question{flex:1;min-width:0;background:none;border:0;color:inherit;font:inherit}
+.round,#ask{border-radius:99px;background:linear-gradient(135deg,var(--a),var(--v));color:#08102a;font-weight:700;border:0}
+.round{padding:.55rem 1rem;cursor:pointer}button:disabled{opacity:.5}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:1rem}
+.grid button{text-align:left;background:var(--card);overflow-wrap:anywhere;white-space:pre-line;padding:1rem}
+#drop{display:block;cursor:pointer;text-align:center;border:2px dashed var(--a)}#drop.over{background:#4fe3d133}
+#file{position:absolute;opacity:0;width:1px}progress{width:100%;accent-color:var(--a)}
+.chip{margin:.8rem .4rem 0 0}.q{background:#8b7cff44;border-radius:14px;padding:.5rem 1rem;margin:1rem 0 .7rem auto;width:fit-content;max-width:85%}
+.a{white-space:pre-wrap;overflow-wrap:anywhere}.tag{background:var(--a);color:#08102a;padding:0 .5rem;margin:0 .1rem;border-radius:6px}
+dialog{background:#141b3a;color:var(--ink);border:1px solid var(--a);border-radius:14px;width:92%;max-width:40rem}
+footer{text-align:center;letter-spacing:.25em;color:var(--sub);font-size:.75rem;margin:2.5rem 0}
+@media(max-width:760px){body{display:block}aside{width:auto;flex-direction:row;overflow-x:auto;padding:.6rem}.logo,.me{display:none}}
+</style>
+</head>
+<body>
+<aside>
+<div class="logo">Doc<em>QA</em></div>
+<button class="on" data-view="home">⌂ Home</button><button data-view="docs">▤ My Documents</button><button data-view="history">◷ History</button><button data-view="settings">⚙ Settings</button>
+
+</aside>
+<main>
+<section id="home">
+<h1>Your <em>AI</em> Document<br>Companion</h1>
+<p class="lead">Upload your documents, ask anything, and get answers with page numbers.</p>
+<div class="row"><label for="file" class="round" title="Attach a PDF">📎</label><input id="question" maxlength="500" placeholder="Ask anything about your document…" aria-label="Your question"><button id="ask">➤</button></div>
+<div id="chips"></div>
+<div class="card" id="progress" hidden><span id="status" role="status"></span><progress id="bar" max="100" value="0" aria-label="Progress"></progress></div>
+<div class="card" id="qa" hidden><div id="chat" aria-live="polite"></div></div>
+<label class="card" id="drop"><h2>⚡ Get Started</h2>Drop a PDF here or click to upload<input type="file" id="file" accept="application/pdf"></label>
+<h2>✦ Your Documents</h2><div class="grid" id="recent"></div>
+</section>
+<section id="docs" hidden><h2>My Documents</h2><div class="grid" id="all"></div></section>
+<section id="history" hidden><h2>History</h2><div id="past"></div></section>
+<section id="settings" hidden><h2>Settings</h2><button id="clear">Clear question history</button></section>
+<footer>SMARTER SEARCH. DEEPER UNDERSTANDING.</footer>
+<dialog id="source"><h2 id="sourceTitle"></h2><p id="sourceText"></p><button id="close">Close</button></dialog>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script type="module">
+import * as pdfjs from "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs";
+pdfjs.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs";
+
+const db = supabase.createClient("https://eupyxxzihcvjclpjcqzk.supabase.co", "sb_publishable_5CPoVEw7B3rWcTv5mfxunQ_ECQxg0pL");
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls, textContent: text });
+let docName = "", documentId = null, pages = [], busy = false;
+
+function progress(message, value) {
+  $("progress").hidden = false;
+  $("status").textContent = message;
+  $("bar").value = value;
+}
+
+async function call(name, body) {
+  const { data, error } = await db.functions.invoke(name, { body });
+  if (!error) return data;
+  const detail = await error.context?.json?.().catch(() => null);
+  throw new Error(detail?.error ?? detail?.message ?? error.message);
+}
+
+async function getUser() {
+  const { data } = await db.auth.getSession();
+  if (data.session) return data.session.user;
+  const res = await db.auth.signInAnonymously();
+  if (res.error) throw res.error;
+  return res.data.user;
+}
+
+function chunkPage(text, page) {
+  const words = text.split(/\s+/).filter(Boolean);
+  const chunks = [];
+  for (let start = 0; start < words.length; start += 450) {
+    chunks.push({ page, content: words.slice(start, start + 500).join(" ") });
+    if (start + 500 >= words.length) break;
+  }
+  return chunks;
+}
+
+async function load(file) {
+  if (!file || busy) return;
+  if (file.type !== "application/pdf") return progress("Please choose a PDF file.", 0);
+  busy = true;
+  $("qa").hidden = true;
+  $("chat").replaceChildren();
+  pages = [];
+  try {
+    progress("Uploading…", 5);
+    const user = await getUser();
+    const path = `${user.id}/${crypto.randomUUID()}.pdf`;
+    const up = await db.storage.from("pdfs").upload(path, file);
+    if (up.error) throw up.error;
+    const doc = await db.from("documents").insert({ name: file.name, path }).select("id").single();
+    if (doc.error) throw doc.error;
+
+    const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
+    const chunks = [];
+    for (let n = 1; n <= pdf.numPages; n++) {
+      progress(`Reading page ${n} of ${pdf.numPages}`, 10 + 50 * n / pdf.numPages);
+      const content = await (await pdf.getPage(n)).getTextContent();
+      const text = content.items.sort((a, b) => {
+        const dy = b.transform[5] - a.transform[5];
+        return Math.abs(dy) > 2 ? dy : a.transform[4] - b.transform[4];
+      }).map(i => i.str).join(" ").trim();
+      pages[n] = text;
+      chunks.push(...chunkPage(text, n));
+    }
+    if (!chunks.length) throw new Error("No text found. This PDF may be scanned images.");
+    for (let i = 0; i < chunks.length; i += 50) {
+      progress("Preparing it for questions…", 60 + 40 * i / chunks.length);
+      await call("embed", { document_id: doc.data.id, chunks: chunks.slice(i, i + 50) });
+    }
+    documentId = doc.data.id;
+    docName = file.name;
+    progress(`${file.name} is ready (${pdf.numPages} pages).`, 100);
+    $("qa").hidden = false;
+  } catch (err) {
+    progress(`Could not finish: ${err.message}`, 0);
+  } finally {
+    busy = false;
+    $("file").value = "";
+    listDocs();
+  }
+}
+
+function tag(n) {
+  const button = el("button", "tag", `p. ${n}`);
+  button.onclick = () => {
+    $("sourceTitle").textContent = `Page ${n}`;
+    $("sourceText").textContent = pages[n];
+    $("source").showModal();
+  };
+  return button;
+}
+
+// Turns **bold** and (page 3) into elements without using innerHTML
+function show(box, answer) {
+  box.replaceChildren();
+  const parts = answer.replace(/^\s*[*-] /gm, "• ").split(/(\*\*[^*]+\*\*|\(pages? [\d,\sand–-]+\))/);
+  for (const part of parts) {
+    if (part.startsWith("**")) box.append(el("strong", "", part.slice(2, -2)));
+    else if (/^\(pages? \d/.test(part)) {
+      for (const n of part.match(/\d+/g)) box.append(pages[n] ? tag(n) : ` (page ${n})`);
+    } else box.append(part);
+  }
+}
+
+async function ask(text = $("question").value.trim()) {
+  if (!text || $("ask").disabled) return;
+  show_("home");
+  if (!documentId) return progress("Upload or choose a document first.", 0);
+  $("qa").hidden = false;
+  $("ask").disabled = true;
+  $("question").value = "";
+  const box = el("div", "a", "Looking through your pages…");
+  $("chat").append(el("div", "q", text), box);
+  try {
+    const data = await call("ask", { document_id: documentId, question: text });
+    show(box, data.answer);
+    remember({ q: text, a: data.answer, doc: docName });
+  } catch (err) {
+    box.textContent = `Could not answer: ${err.message}`;
+  }
+  $("ask").disabled = false;
+}
+
+function show_(view) {
+  for (const s of ["home","docs","history","settings"]) $(s).hidden = s !== view;
+  for (const b of document.querySelectorAll("[data-view]")) b.classList.toggle("on", b.dataset.view === view);
+  if (view === "history") listHistory();
+}
+for (const b of document.querySelectorAll("[data-view]")) b.onclick = () => show_(b.dataset.view);
+
+function saved() { try { return JSON.parse(localStorage.getItem("history")) ?? []; } catch { return []; } }
+function remember(q) { try { localStorage.setItem("history", JSON.stringify([q, ...saved()].slice(0, 30))); } catch {} }
+function listHistory() {
+  const items = saved().map(item => {
+    const h = typeof item === "string" ? { q: item } : item;
+    const card = el("details", "card", "");
+    card.append(el("summary", "", h.q), el("small", "", h.doc ?? ""), el("p", "a", h.a ?? "No saved answer."));
+    return card;
+  });
+  $("past").replaceChildren(...(items.length ? items : [el("p", "", "No questions yet. Ask one on Home.")]));
+}
+$("clear").onclick = () => { localStorage.removeItem("history"); listHistory(); };
+
+async function open_(doc) {
+  if (busy) return;
+  const { data, error } = await db.from("chunks").select("page, content").eq("document_id", doc.id).order("id");
+  show_("home");
+  if (error || !data.length) return progress("This document isn't ready. Upload it again.", 0);
+  pages = [];
+  for (const c of data) pages[c.page] = pages[c.page] ? `${pages[c.page]} ${c.content.split(" ").slice(50).join(" ")}` : c.content;
+  documentId = doc.id;
+  docName = doc.name;
+  $("chat").replaceChildren();
+  $("qa").hidden = true;
+  progress(`${doc.name} is ready.`, 100);
+}
+
+async function listDocs() {
+  const empty = (msg) => { for (const id of ["recent", "all"]) $(id).replaceChildren(el("p", "", msg)); };
+  try { await getUser(); } catch (err) { return empty(`Could not load documents: ${err.message}`); }
+  const { data, error } = await db.from("documents").select("id, name, created_at").order("created_at", { ascending: false });
+  const card = (d) => Object.assign(el("button", "", `📄 ${d.name}\n${new Date(d.created_at).toLocaleDateString()}`), { onclick: () => open_(d) });
+  $("recent").replaceChildren(...(data ?? []).slice(0, 3).map(card));
+  $("all").replaceChildren(...(data ?? []).map(card));
+  if (error) empty(`Could not load documents: ${error.message}`);
+  else if (!data.length) empty("No documents yet. Upload a PDF on Home.");
+}
+listDocs();
+
+for (const text of ["What are the key definitions?", "What comparisons are explained?", "What should I study first?"]) {
+  const chip = el("button", "chip", text);
+  chip.onclick = () => ask(text);
+  $("chips").append(chip);
+}
+$("ask").onclick = () => ask();
+$("question").onkeydown = (e) => { if (e.key === "Enter") ask(); };
+$("close").onclick = () => $("source").close();
+$("file").onchange = (e) => load(e.target.files[0]);
+const drop = $("drop");
+drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); load(e.dataTransfer.files[0]); };
+</script>
+</body>
+</html>
